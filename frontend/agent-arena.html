@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>M2M Nukkad Arena</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a12;display:flex;justify-content:center;padding:24px;min-height:100vh}
+#arena{background:#0a0a12;width:100%;max-width:780px;font-family:'Courier New',monospace;color:#e0e0e0;padding:16px;border-radius:12px}
+#stage{position:relative;height:300px;background:#0f0f1a;border-radius:10px;border:1px solid #1e1e3a;margin-bottom:12px;overflow:hidden}
+.ground{position:absolute;bottom:0;left:0;right:0;height:48px;background:#13132a;border-top:2px solid #1e1e3a}
+.star{position:absolute;width:2px;height:2px;background:#fff;border-radius:50%;opacity:0.3}
+.agent{position:absolute;bottom:48px;display:flex;flex-direction:column;align-items:center}
+.agent-name{font-size:10px;font-weight:bold;margin-top:4px;letter-spacing:1px;text-transform:uppercase}
+.hp-bar{width:56px;height:4px;background:#1e1e3a;border-radius:2px;margin-top:3px;overflow:hidden}
+.hp-fill{height:100%;border-radius:2px;transition:width 0.5s ease}
+.bubble{position:absolute;background:#1a1a2e;border:1px solid #2a2a4a;border-radius:8px;padding:6px 10px;font-size:10px;pointer-events:none;opacity:0;transition:opacity 0.25s;bottom:100%;transform:translateY(-8px);width:150px;white-space:normal;text-align:center;line-height:1.4;z-index:10}
+.bubble.show{opacity:1}
+.bubble.teal{border-color:#5DCAA5;color:#5DCAA5}
+.bubble.pink{border-color:#D4537E;color:#D4537E}
+.bubble.purple{border-color:#7F77DD;color:#7F77DD}
+.bubble.amber{border-color:#EF9F27;color:#EF9F27}
+.projectile{position:absolute;width:10px;height:10px;border-radius:50%;pointer-events:none;display:none;z-index:20;bottom:100px}
+#log-panel{background:#0f0f1a;border:1px solid #1e1e3a;border-radius:10px;padding:10px 14px;height:180px;overflow-y:auto;font-size:10.5px;line-height:1.9}
+#log-panel::-webkit-scrollbar{width:4px}
+#log-panel::-webkit-scrollbar-thumb{background:#2a2a4a;border-radius:2px}
+.log-teal{color:#5DCAA5}.log-pink{color:#D4537E}.log-purple{color:#7F77DD}
+.log-amber{color:#EF9F27}.log-gray{color:#666}.log-green{color:#97C459}.log-red{color:#E24B4A}.log-white{color:#ccc}
+#controls{display:flex;gap:7px;margin-bottom:10px;flex-wrap:wrap}
+button.btn{padding:6px 12px;border-radius:6px;border:1px solid;font-family:'Courier New',monospace;font-size:10px;cursor:pointer;letter-spacing:0.5px;background:transparent;font-weight:bold;transition:background 0.15s}
+.btn-teal{border-color:#5DCAA5;color:#5DCAA5}.btn-teal:hover{background:rgba(93,202,165,0.12)}
+.btn-pink{border-color:#D4537E;color:#D4537E}.btn-pink:hover{background:rgba(212,83,126,0.12)}
+.btn-purple{border-color:#7F77DD;color:#7F77DD}.btn-purple:hover{background:rgba(127,119,221,0.12)}
+.btn-amber{border-color:#EF9F27;color:#EF9F27}.btn-amber:hover{background:rgba(239,159,39,0.12)}
+.btn-red{border-color:#E24B4A;color:#E24B4A}.btn-red:hover{background:rgba(226,75,74,0.12)}
+.btn-gray{border-color:#333;color:#555}
+#stats-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin-bottom:10px}
+.stat-card{background:#0f0f1a;border:1px solid #1e1e3a;border-radius:8px;padding:8px 10px}
+.stat-label{font-size:8px;color:#444;letter-spacing:1px;text-transform:uppercase;margin-bottom:3px}
+.stat-val{font-size:14px;font-weight:bold}
+#phase-badge{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:#1a1a2e;border:1px solid #2a2a4a;border-radius:20px;padding:3px 14px;font-size:9px;letter-spacing:2px;color:#555;text-transform:uppercase;z-index:5;transition:color 0.3s,border-color 0.3s;white-space:nowrap}
+#narrator{background:#13132a;border:1px solid #2a2a3a;border-radius:8px;padding:8px 12px;margin-bottom:10px;font-size:11px;color:#aaa;font-style:italic;min-height:36px;line-height:1.5;border-left:3px solid #7F77DD}
+.security-badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:9px;font-weight:bold;letter-spacing:1px;margin-left:4px}
+.sec-ok{background:#0D3311;color:#97C459;border:1px solid #3B6D11}
+.sec-fail{background:#3A0A0A;color:#E24B4A;border:1px solid #A32D2D}
+.bounce{animation:bounce 0.5s ease infinite alternate}
+@keyframes bounce{from{transform:translateY(0)}to{transform:translateY(-7px)}}
+.shake{animation:shake 0.35s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.wiggle{animation:wiggle 0.4s ease}
+@keyframes wiggle{0%,100%{transform:rotate(0deg)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+</style>
+</head>
+<body>
+<div id="arena">
+  <div id="narrator">Agents standing by. Press "Wake Up Consumer" to begin the drama.</div>
+  <div id="controls">
+    <button class="btn btn-teal" onclick="runStep('boot')">1. Wake Up</button>
+    <button class="btn btn-pink" onclick="runStep('probe')">2. Probe Oracle</button>
+    <button class="btn btn-amber" onclick="runStep('pay')">3. Pay USDC</button>
+    <button class="btn btn-pink" onclick="runStep('signal')">4. Get Signal</button>
+    <button class="btn btn-red" onclick="runStep('security')">5. Security Gate</button>
+    <button class="btn btn-purple" onclick="runStep('execute')">6. Execute Swap</button>
+    <button class="btn btn-teal" onclick="runStep('auto')">Auto Run</button>
+    <button class="btn btn-gray" onclick="resetAll()">Reset</button>
+  </div>
+  <div id="stats-row">
+    <div class="stat-card"><div class="stat-label">Oracle earned</div><div class="stat-val log-pink" id="stat-earned">0.000 USDC</div></div>
+    <div class="stat-card"><div class="stat-label">Consumer wallet</div><div class="stat-val log-teal" id="stat-balance">1.000 USDC</div></div>
+    <div class="stat-card"><div class="stat-label">Signal</div><div class="stat-val log-purple" id="stat-signal">—</div></div>
+    <div class="stat-card"><div class="stat-label">Security</div><div class="stat-val" id="stat-security" style="font-size:11px;color:#555">PENDING</div></div>
+  </div>
+  <div id="stage">
+    <div id="phase-badge">IDLE</div>
+    <div id="stars-layer"></div>
+    <div class="ground"></div>
+    <div class="projectile" id="proj1"></div>
+    <div class="projectile" id="proj2"></div>
+    <div class="projectile" id="proj3"></div>
+    <div class="agent" id="consumer" style="left:30px">
+      <div class="bubble teal" id="bub-consumer"></div>
+      <svg width="56" height="76" viewBox="0 0 56 76">
+        <rect x="18" y="2" width="20" height="20" rx="4" fill="#0D6E50"/>
+        <rect x="16" y="22" width="24" height="28" rx="3" fill="#0D6E50"/>
+        <rect x="8" y="24" width="8" height="18" rx="3" fill="#5DCAA5"/>
+        <rect x="40" y="24" width="8" height="18" rx="3" fill="#5DCAA5"/>
+        <rect x="18" y="50" width="8" height="22" rx="3" fill="#0D6E50"/>
+        <rect x="30" y="50" width="8" height="22" rx="3" fill="#0D6E50"/>
+        <circle cx="22" cy="11" r="3" fill="#5DCAA5"/>
+        <circle cx="34" cy="11" r="3" fill="#5DCAA5"/>
+        <rect x="22" y="16" width="12" height="2" rx="1" fill="#5DCAA5"/>
+        <rect x="20" y="28" width="16" height="8" rx="2" fill="#5DCAA5" opacity="0.4"/>
+        <text x="28" y="36" text-anchor="middle" fill="#5DCAA5" font-size="7" font-family="Courier New" font-weight="bold">BOT</text>
+        <circle cx="22" cy="11" r="1" fill="#fff" opacity="0.7"/>
+        <circle cx="34" cy="11" r="1" fill="#fff" opacity="0.7"/>
+      </svg>
+      <div class="agent-name" style="color:#5DCAA5">Consumer</div>
+      <div class="hp-bar"><div class="hp-fill" id="hp-consumer" style="width:100%;background:#5DCAA5"></div></div>
+      <div style="font-size:8px;color:#555;margin-top:2px" id="lbl-consumer">wallet: 1.000</div>
+    </div>
+    <div class="agent" id="server" style="left:50%;transform:translateX(-50%)">
+      <div class="bubble purple" id="bub-server"></div>
+      <svg width="56" height="76" viewBox="0 0 56 76">
+        <rect x="10" y="4" width="36" height="11" rx="3" fill="#3C3489"/>
+        <rect x="10" y="17" width="36" height="11" rx="3" fill="#3C3489"/>
+        <rect x="10" y="30" width="36" height="11" rx="3" fill="#3C3489"/>
+        <circle cx="40" cy="9.5" r="3" fill="#7F77DD"/>
+        <circle cx="40" cy="22.5" r="3" fill="#7F77DD"/>
+        <circle cx="40" cy="35.5" r="3" fill="#E24B4A"/>
+        <rect x="12" y="7" width="20" height="2" rx="1" fill="#534AB7" opacity="0.5"/>
+        <rect x="12" y="20" width="16" height="2" rx="1" fill="#534AB7" opacity="0.5"/>
+        <rect x="12" y="33" width="18" height="2" rx="1" fill="#534AB7" opacity="0.5"/>
+        <rect x="18" y="43" width="20" height="29" rx="3" fill="#3C3489"/>
+        <rect x="8" y="45" width="10" height="15" rx="3" fill="#7F77DD"/>
+        <rect x="38" y="45" width="10" height="15" rx="3" fill="#7F77DD"/>
+        <rect x="20" y="47" width="16" height="8" rx="2" fill="#7F77DD" opacity="0.4"/>
+        <text x="28" y="55" text-anchor="middle" fill="#7F77DD" font-size="7" font-family="Courier New" font-weight="bold">MOM</text>
+      </svg>
+      <div class="agent-name" style="color:#7F77DD">Server</div>
+      <div class="hp-bar"><div class="hp-fill" id="hp-server" style="width:100%;background:#7F77DD"></div></div>
+      <div style="font-size:8px;color:#555;margin-top:2px">port: 3001</div>
+    </div>
+    <div class="agent" id="oracle" style="right:30px">
+      <div class="bubble pink" id="bub-oracle"></div>
+      <svg width="56" height="76" viewBox="0 0 56 76">
+        <ellipse cx="28" cy="15" rx="16" ry="14" fill="#72243E"/>
+        <ellipse cx="28" cy="14" rx="11" ry="10" fill="#D4537E"/>
+        <path d="M14 8 Q10 1 17 0 Q12 7 19 7Z" fill="#72243E"/>
+        <path d="M42 8 Q46 1 39 0 Q44 7 37 7Z" fill="#72243E"/>
+        <circle cx="22" cy="13" r="4" fill="#FBEAF0"/>
+        <circle cx="34" cy="13" r="4" fill="#FBEAF0"/>
+        <circle cx="22" cy="13" r="2.5" fill="#D4537E"/>
+        <circle cx="34" cy="13" r="2.5" fill="#D4537E"/>
+        <path d="M22 21 Q28 25 34 21" stroke="#FBEAF0" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+        <rect x="16" y="28" width="24" height="26" rx="3" fill="#72243E"/>
+        <rect x="6" y="30" width="10" height="16" rx="3" fill="#D4537E"/>
+        <rect x="40" y="30" width="10" height="16" rx="3" fill="#D4537E"/>
+        <rect x="18" y="54" width="8" height="20" rx="3" fill="#72243E"/>
+        <rect x="30" y="54" width="8" height="20" rx="3" fill="#72243E"/>
+        <rect x="18" y="33" width="20" height="10" rx="2" fill="#D4537E" opacity="0.5"/>
+        <text x="28" y="42" text-anchor="middle" fill="#FBEAF0" font-size="8" font-family="Courier New" font-weight="bold">402</text>
+        <circle cx="22" cy="13" r="1" fill="#fff" opacity="0.9"/>
+        <circle cx="34" cy="13" r="1" fill="#fff" opacity="0.9"/>
+      </svg>
+      <div class="agent-name" style="color:#D4537E">Oracle</div>
+      <div class="hp-bar"><div class="hp-fill" id="hp-oracle" style="width:20%;background:#D4537E"></div></div>
+      <div style="font-size:8px;color:#555;margin-top:2px" id="lbl-oracle">earned: 0.000</div>
+    </div>
+  </div>
+  <div id="log-panel"></div>
+</div>
+
+<script>
+const delay = ms => new Promise(r => setTimeout(r, ms));
+const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
+const DEGEN = '0x4ed4e86283bB246b2D3683fA5B02bBdf9e290f6F';
+const SIGNAL_PRICE = 0.001;
+const MAX_GAS = 0.0001;
+const MIN_CONF = 0.65;
+let earned=0,balance=1.0,step=0,running=false,lastSignal=null;
+
+const starsEl=document.getElementById('stars-layer');
+for(let i=0;i<35;i++){const s=document.createElement('div');s.className='star';s.style.cssText=`left:${Math.random()*100}%;top:${Math.random()*90}%;opacity:${(Math.random()*0.4+0.1).toFixed(2)}`;starsEl.appendChild(s);}
+
+function log(emoji,tag,msg,cls='log-white'){
+  const p=document.getElementById('log-panel');
+  const t=new Date().toLocaleTimeString('en',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const el=document.createElement('div');el.style.marginBottom='2px';
+  el.innerHTML=`<span style="color:#333">[${t}]</span> <span style="color:#555">${emoji} [${tag}]</span> <span class="${cls}">${msg}</span>`;
+  p.appendChild(el);p.scrollTop=p.scrollHeight;
+}
+function narrate(txt){document.getElementById('narrator').textContent=txt;}
+function setPhase(txt,color){const b=document.getElementById('phase-badge');b.textContent=txt;b.style.color=color;b.style.borderColor=color+'55';}
+function showBubble(id,msg,color,dur=2500){
+  const b=document.getElementById('bub-'+id);b.textContent=msg;b.className='bubble show '+color;
+  return delay(dur).then(()=>{b.classList.remove('show');});
+}
+function shootProj(pid,fromId,toId,color){
+  return new Promise(res=>{
+    const proj=document.getElementById(pid);
+    const stage=document.getElementById('stage');
+    const sr=stage.getBoundingClientRect();
+    const fr=document.getElementById(fromId).getBoundingClientRect();
+    const tr=document.getElementById(toId).getBoundingClientRect();
+    const sx=(fr.left+fr.width/2)-sr.left;const ex=(tr.left+tr.width/2)-sr.left;
+    proj.style.display='block';proj.style.left=sx+'px';proj.style.background=color;proj.style.transition='none';
+    setTimeout(()=>{proj.style.transition='left 0.55s ease';proj.style.left=ex+'px';},30);
+    setTimeout(()=>{proj.style.display='none';res();},650);
+  });
+}
+function anim(id,cls){const el=document.getElementById(id);el.classList.add(cls);return delay(700).then(()=>el.classList.remove(cls));}
+function updateStats(){
+  document.getElementById('stat-earned').textContent=earned.toFixed(3)+' USDC';
+  document.getElementById('stat-balance').textContent=balance.toFixed(3)+' USDC';
+  document.getElementById('hp-consumer').style.width=Math.max(5,balance/1.0*100)+'%';
+  document.getElementById('lbl-consumer').textContent='wallet: '+balance.toFixed(3);
+  document.getElementById('hp-oracle').style.width=Math.min(100,Math.max(10,earned/0.005*100))+'%';
+  document.getElementById('lbl-oracle').textContent='earned: '+earned.toFixed(3);
+}
+
+const steps={
+  async boot(){
+    setPhase('BOOTING','#5DCAA5');narrate('Our Consumer agent wakes up... realizing he exists, and that existence costs money.');
+    log('🤖','CONSUMER','I am awake... why am I awake? Oh right, capitalism.','log-teal');
+    await anim('consumer','bounce');
+    log('🎯','CONSUMER','Objective: find alpha. Protect capital. Try not to get rugged.','log-teal');
+    await delay(400);log('📡','CONSUMER','Scanning for oracle on port 3002...','log-teal');
+    await anim('consumer','bounce');step=1;log('','','─────────────────────────────','log-gray');
+  },
+  async probe(){
+    if(step<1){log('⚠️','','Run Wake Up first.','log-red');return;}
+    setPhase('PROBING','#EF9F27');narrate('Consumer walks up to the Oracle — a greedy gatekeeper who doesn\'t talk for free.');
+    log('📡','CONSUMER','Hitting oracle → GET /api/signal (no payment header)','log-teal');
+    await shootProj('proj1','consumer','oracle','#5DCAA5');await delay(250);await anim('oracle','shake');
+    log('🙄','ORACLE','Another broke bot pinging me for free data? Pay up or get out.','log-pink');
+    await showBubble('oracle','Pay up or get OUT, peasant','pink',2200);
+    log('🛑','CONSUMER','A paywall?! In THIS economy? Fine, checking my pockets...','log-teal');
+    await shootProj('proj2','oracle','consumer','#D4537E');await delay(200);await anim('consumer','shake');
+    await showBubble('consumer','A PAYWALL?!','teal',2000);
+    log('🧾','CONSUMER',`Invoice: ${SIGNAL_PRICE} USDC → oracle wallet (USDC: ${USDC.slice(0,14)}...)`,'log-amber');
+    document.getElementById('stat-signal').textContent='402 WALL';document.getElementById('stat-signal').style.color='#EF9F27';
+    step=2;log('','','─────────────────────────────','log-gray');
+  },
+  async pay(){
+    if(step<2){log('⚠️','','Probe the oracle first.','log-red');return;}
+    setPhase('PAYING','#EF9F27');narrate('Consumer empties his pockets. Gas fees are... fine. Probably fine.');
+    log('💼','CAPITAL AUDIT','Checking USDC balance on Base Sepolia...','log-teal');await delay(400);
+    log('💰','CAPITAL','Wallet: '+balance.toFixed(3)+' USDC — We are basically the next Warren Buffett. Spending 0.001 feels like a flex.','log-teal');
+    await delay(300);log('⛽','GAS ROI',`Estimating gas for ERC20 transfer to ${USDC.slice(0,14)}...`,'log-amber');
+    const gasEst=(Math.random()*0.00003+0.000028).toFixed(6);
+    log('⛽','GAS ROI',`Gas: ${gasEst} ETH | Max allowed: ${MAX_GAS} ETH — unit economics viable.`,'log-amber');
+    log('💸','PAYMENT',`Sending ${SIGNAL_PRICE} USDC to oracle...`,'log-amber');
+    await anim('consumer','bounce');await shootProj('proj1','consumer','oracle','#EF9F27');await delay(300);await anim('oracle','wiggle');
+    balance=Math.round((balance-SIGNAL_PRICE)*1000)/1000;earned=Math.round((earned+SIGNAL_PRICE)*1000)/1000;updateStats();
+    log('✅','PAYMENT','TX confirmed on-chain. Block finalized.','log-green');
+    log('💰','ORACLE','0.001 USDC received. I guess I won\'t starve today. Here is your "intelligence," peasant.','log-pink');
+    await showBubble('oracle','Fine. Here\'s your intel, peasant','pink',2500);
+    await showBubble('consumer','MY 0.001 IS GONE...','teal',2200);
+    step=3;log('','','─────────────────────────────','log-gray');
+  },
+  async signal(){
+    if(step<3){log('⚠️','','Pay the oracle first.','log-red');return;}
+    setPhase('SIGNAL','#D4537E');narrate('The Oracle consults her crystal ball (DexScreener API) and issues the sacred signal.');
+    log('🔮','ORACLE',`Consulting DexScreener for DEGEN/Base (${DEGEN.slice(0,14)}...)`,'log-pink');await delay(500);
+    const signals=[
+      {s:'BULLISH',c:0.75,reason:'Price +2.3% in 1h, vol $52k, liquidity $80k',color:'#97C459'},
+      {s:'BULLISH',c:0.78,reason:'Momentum strong, whales accumulating',color:'#97C459'},
+      {s:'NEUTRAL',c:0.40,reason:'Conditions unclear — price sideways, vol meh',color:'#888'},
+      {s:'BEARISH',c:0.70,reason:'Price -1.9% in 1h, vol thin, smells like a dump',color:'#E24B4A'},
+    ];
+    const pick=signals[Math.floor(Math.random()*signals.length)];lastSignal=pick;
+    log('📊','ORACLE',`Market: priceChange1h ${pick.s==='BULLISH'?'+2.3':pick.s==='BEARISH'?'-1.9':'0.1'}% | vol24h: $${pick.s==='BULLISH'?'52,000':'8,200'} | liq: $${pick.s==='BULLISH'?'80,000':'30,000'}`,'log-gray');
+    log('🔮','ORACLE','Giving you the signal now. Don\'t spend it all in one block.','log-pink');
+    await delay(300);await shootProj('proj2','oracle','consumer','#D4537E');await delay(300);await anim('consumer','bounce');
+    document.getElementById('stat-signal').textContent=pick.s;document.getElementById('stat-signal').style.color=pick.color;
+    log('📈','SIGNAL',`Signal: ${pick.s} | Confidence: ${pick.c} | Reason: ${pick.reason}`,'log-white');
+    log('💰','ORACLE',`Session earnings: ${earned.toFixed(3)} USDC`,'log-pink');
+    if(pick.s==='BULLISH'){await showBubble('consumer','HE SAID BULLISH!','teal',2500);await showBubble('oracle','You\'re welcome, peasant','pink',2200);}
+    else{await showBubble('consumer','...mid signal. rip.','teal',2200);await showBubble('oracle','Not my fault. I don\'t control markets.','pink',2200);}
+    step=4;log('','','─────────────────────────────','log-gray');
+  },
+  async security(){
+    if(step<4){log('⚠️','','Get signal first.','log-red');return;}
+    setPhase('SECURITY','#E24B4A');narrate('Server — the over-protective mother — must inspect every token before anything moves.');
+    log('🛡️','SERVER','Incoming execution request. Hold on. Let me smell this token.','log-purple');
+    await anim('server','shake');await delay(400);
+    log('🔍','SERVER',`Running GoPlus Security audit on DEGEN: ${DEGEN.slice(0,14)}...`,'log-purple');await delay(500);
+    log('🔍','SERVER','Checking: is_honeypot | is_blacklisted | buy_tax | sell_tax | owner_renounced','log-gray');await delay(600);
+    const checks=[{l:'Honeypot check',r:'PASS',ok:true},{l:'Blacklist scan',r:'CLEAR',ok:true},{l:'Buy tax',r:'0%',ok:true},{l:'Sell tax',r:'0%',ok:true},{l:'Owner renounced',r:'YES',ok:true},{l:'Liquidity locked',r:'YES',ok:true}];
+    for(const c of checks){await delay(250);log(c.ok?'✅':'❌','SECURITY',`${c.l}: ${c.r} <span class="security-badge ${c.ok?'sec-ok':'sec-fail'}">${c.ok?'OK':'FAIL'}</span>`,c.ok?'log-green':'log-red');}
+    await delay(300);log('🛡️','SERVER','GoPlus says it\'s safe. I still don\'t trust it, but fine. Proceeding.','log-purple');
+    await shootProj('proj3','server','consumer','#7F77DD');await delay(200);
+    document.getElementById('stat-security').innerHTML='<span class="security-badge sec-ok">PASS</span>';
+    await showBubble('server','I still don\'t trust it... but fine','purple',2500);
+    step=5;log('','','─────────────────────────────','log-gray');
+  },
+  async execute(){
+    if(step<5){log('⚠️','','Run security check first.','log-red');return;}
+    const pick=lastSignal;
+    if(!pick||pick.s!=='BULLISH'){
+      setPhase('HOLD','#EF9F27');narrate('The Oracle gave a bad tip. Consumer is smart — he knows a scam when he sees one. Drama avoided.');
+      log('🛡️','DECISION','The Oracle says it\'s mid. I\'m not risking our wallet on "mid." Mission aborted, going back to sleep.','log-amber');
+      await showBubble('consumer','Not today, Satan','teal',2500);await anim('consumer','bounce');step=6;return;
+    }
+    if(pick.c<MIN_CONF){
+      setPhase('HOLD','#EF9F27');narrate('Confidence too low. Consumer walks away. Capital preserved.');
+      log('🛡️','DECISION',`Confidence ${pick.c} below ${MIN_CONF}. Low conviction = no trade. Capital preserved.`,'log-amber');
+      await showBubble('consumer','Too risky. I\'m out.','amber',2200);step=6;return;
+    }
+    setPhase('EXECUTE','#7F77DD');narrate('BULLISH confirmed! Consumer goes full send. Server reluctantly approves. The blockchain has been notified.');
+    log('🚀','DECISION','HE SAID IT\'S BULLISH! Witness me, blockchain! Sending the buy order!','log-teal');
+    await anim('consumer','bounce');await delay(400);
+    await shootProj('proj1','consumer','server','#7F77DD');await delay(300);await anim('server','wiggle');
+    log('💻','SERVER','Checking for rugpulls... if you lose your money, don\'t come crying to me.','log-purple');await delay(400);
+    log('🔐','SERVER','x402 payment protocol — initiating swap on Base Sepolia...','log-purple');await delay(500);
+    await shootProj('proj3','server','oracle','#97C459');await delay(300);
+    log('✅','SERVER','Swap complete. You\'re now the proud owner of a digital heavy bag. You\'re welcome.','log-green');
+    await showBubble('server','You\'re now a heavy bag owner. YW.','purple',2800);
+    await showBubble('consumer','WE\'RE RICH... maybe','teal',2600);
+    await showBubble('oracle','Another one. Every. Single. Time.','pink',2400);
+    log('','','── M2M TRANSACTION COMPLETE ──','log-purple');
+    log('📊','SUMMARY',`Consumer paid: ${SIGNAL_PRICE} USDC | Signal: ${pick.s} (${pick.c}) | Swap: EXECUTED | Two agents. Zero humans.`,'log-green');
+    setPhase('COMPLETE','#97C459');narrate('Two agents. Zero humans. One blockchain. The future is weird and we are all in it.');
+    step=6;
+  },
+  async auto(){
+    if(running)return;running=true;resetAll(true);await delay(500);
+    for(const s of['boot','probe','pay','signal','security','execute']){await steps[s]();await delay(900);}
+    running=false;
+  }
+};
+
+async function runStep(s){if(running)return;if(steps[s]){running=(s!=='auto');try{await steps[s]();}finally{running=false;}}}
+function resetAll(silent){
+  step=0;earned=0;balance=1.0;lastSignal=null;running=false;updateStats();
+  setPhase('IDLE','#555');document.getElementById('stat-signal').textContent='—';document.getElementById('stat-signal').style.color='#7F77DD';
+  document.getElementById('stat-security').innerHTML='<span style="color:#555">PENDING</span>';
+  document.getElementById('narrator').textContent='Agents standing by. Press "Wake Up Consumer" to begin the drama.';
+  ['consumer','oracle','server'].forEach(id=>{const b=document.getElementById('bub-'+id);b.className='bubble';b.textContent='';});
+  if(!silent){document.getElementById('log-panel').innerHTML='';log('🎭','ARENA','Reset. Agents ready for their next performance.','log-gray');}
+}
+resetAll(true);
+log('🎭','ARENA','M2M Nukkad Arena ready.','log-gray');
+log('📋','ARENA',`USDC: ${USDC.slice(0,14)}... | DEGEN: ${DEGEN.slice(0,14)}... | Price/call: ${SIGNAL_PRICE} USDC`,'log-gray');
+log('📋','ARENA',`Min confidence: ${MIN_CONF} | Max gas: ${MAX_GAS} ETH | Oracle: :3002 | Server: :3001`,'log-gray');
+</script>
+</body>
+</html>
